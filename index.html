@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <title>Giải phương trình</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.11.2/math.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; padding: 30px; background: #f4f4f4; }
+    h1 { color: #333; }
+    select, input, button, textarea { margin: 10px 0; padding: 8px; font-size: 16px; }
+    .input-group { margin: 10px 0; }
+    #result { margin-top: 20px; font-weight: bold; white-space: pre-line; background: #fff; padding: 10px; border-radius: 8px; }
+    #chartContainer { margin-top: 20px; display: none; background: #fff; padding: 10px; border-radius: 8px; }
+    .hidden { display: none; }
+    .question-box { padding: 20px; background: white; border-radius: 10px; box-shadow: 0 0 5px rgba(0,0,0,0.2); }
+    label.small { font-size: 14px; }
+    body {
+  font-family: Arial, sans-serif;
+  padding: 30px;
+  background: url("https://png.pngtree.com/thumb_back/fh260/background/20240919/pngtree-a-background-of-orange-blue-and-yellow-gradients-with-gritty-appearance-image_16233934.jpg") no-repeat center center fixed;
+  background-size: cover;
+}
+
+  </style>
+</head>
+<body>
+
+<h1>🧮 Giải phương trình</h1>
+
+<!-- Khảo sát -->
+<div id="survey" class="question-box">
+  <h2>Đây là web hỗ trợ giải phương trình</h2>
+  <p>Bạn cần trả lời thật lòng 3 câu hỏi sau:</p>
+  <button onclick="startSurvey()">Start</button>
+  <div id="questions" class="hidden">
+    <p><strong>Câu 1:</strong> Bạn có thật sự muốn học hay không?</p>
+    <label><input type="radio" name="q1" value="Có"> Có</label>
+    <label><input type="radio" name="q1" value="Không"> Không</label>
+
+    <p><strong>Câu 2:</strong> Bạn có chơi game không (tôi nghiện game)?</p>
+    <label><input type="radio" name="q2" value="Có"> Có</label>
+    <label><input type="radio" name="q2" value="Không"> Không</label>
+
+    <p><strong>Câu 3:</strong> Thật ra bạn không hiểu gì về bài học và bị ép buộc học?</p>
+    <label><input type="radio" name="q3" value="Có"> Có</label>
+    <label><input type="radio" name="q3" value="Không"> Không</label><br><br>
+
+    <button onclick="submitSurvey()">Trả lời xong</button>
+    <p id="surveyMessage" style="color:red;font-weight:bold;"></p>
+  </div>
+</div>
+
+<!-- Solver -->
+<div id="solver" class="hidden">
+  <label>Chọn loại phương trình:</label>
+  <select id="equationType" onchange="showInputs()">
+    <option value="1">Phương trình bậc 1 (ax + b = 0) / (ax + b = c)</option>
+    <option value="2">Hệ 2 ẩn (2 phương trình - x, y)</option>
+    <option value="3">Hệ 3 ẩn (3 phương trình - x, y, z)</option>
+    <option value="custom">Tự nhập phương trình phức tạp</option>
+  </select>
+
+  <div id="inputs"></div>
+
+  <label class="small"><input type="checkbox" id="showGraph"> Vẽ đồ thị / trục số (nếu khả thi)</label><br>
+
+  <button onclick="solve()">Giải phương trình</button>
+
+  <div id="result"></div>
+
+  <div id="chartContainer">
+    <canvas id="chart" height="250"></canvas>
+  </div>
+</div>
+
+<!-- Nhạc nền -->
+<audio id="bg-music" loop>
+  <source src="Lien-Khuc-Thieu-Nhi-Remix-Peto.mp3" type="audio/mpeg">
+</audio>
+
+<script>
+  function startSurvey() {
+    document.getElementById("questions").classList.remove("hidden");
+
+    // Khi người dùng bấm Start thì phát nhạc
+    const music = document.getElementById("bg-music");
+    if (music.paused) {
+      music.play().then(() => {
+        console.log("Nhạc đã phát");
+      }).catch(err => {
+        console.log("Lỗi phát nhạc:", err);
+      });
+    }
+  }
+</script>
+
+
+<script>
+  let chart = null;
+
+  // ----- Survey -----
+  function startSurvey() {
+    document.getElementById("questions").classList.remove("hidden");
+  }
+
+  function submitSurvey() {
+    const q1 = document.querySelector('input[name="q1"]:checked');
+    const q2 = document.querySelector('input[name="q2"]:checked');
+    const q3 = document.querySelector('input[name="q3"]:checked');
+    const msg = document.getElementById("surveyMessage");
+
+    if (!q1 || !q2 || !q3) {
+      msg.textContent = "Bạn phải trả lời đầy đủ cả 3 câu hỏi!";
+      return;
+    }
+
+    const ans1 = q1.value, ans2 = q2.value;
+
+    if (ans1 === "Không" && ans2 === "Có") {
+      document.getElementById("survey").classList.add("hidden");
+      document.getElementById("solver").classList.remove("hidden");
+      showInputs();
+    } else if (ans1 === "Có" && ans2 === "Không") {
+      msg.textContent = "Bạn đã nói dối! Vui lòng trả lời lại từ đầu.";
+      document.querySelectorAll('input[type=radio]').forEach(e => e.checked = false);
+    } else {
+      msg.textContent = "Câu trả lời không hợp lệ theo điều kiện!";
+    }
+  }
+
+  // ----- Inputs for types -----
+  function showInputs() {
+    const type = document.getElementById("equationType").value;
+    const inputsDiv = document.getElementById("inputs");
+    inputsDiv.innerHTML = "";
+    document.getElementById("chartContainer").style.display = "none";
+    if (chart) { chart.destroy(); chart = null; }
+
+    if (type === "1") {
+      // include c so ax + b = c possible
+      inputsDiv.innerHTML = `
+        <div class="input-group">Nhập a: <input type="number" id="a" step="any"></div>
+        <div class="input-group">Nhập b: <input type="number" id="b" step="any"></div>
+        <div class="input-group">(Tùy chọn) Nhập c để có dạng ax + b = c (mặc định c=0): <input type="number" id="c" step="any" value="0"></div>
+      `;
+    } else if (type === "2") {
+      inputsDiv.innerHTML = `
+        <strong>Phương trình 1: a1·x + b1·y = c1</strong><br>
+        a1: <input type="number" id="a1" step="any">,
+        b1: <input type="number" id="b1" step="any">,
+        c1: <input type="number" id="c1" step="any"><br><br>
+        <strong>Phương trình 2: a2·x + b2·y = c2</strong><br>
+        a2: <input type="number" id="a2" step="any">,
+        b2: <input type="number" id="b2" step="any">,
+        c2: <input type="number" id="c2" step="any">
+      `;
+    } else if (type === "3") {
+      inputsDiv.innerHTML = `
+        Nhập hệ 3 ẩn (a1..d3)<br>
+        a1: <input type="number" id="a1" step="any">, b1: <input type="number" id="b1" step="any">, c1: <input type="number" id="c1" step="any">, d1: <input type="number" id="d1" step="any"><br>
+        a2: <input type="number" id="a2" step="any">, b2: <input type="number" id="b2" step="any">, c2: <input type="number" id="c2" step="any">, d2: <input type="number" id="d2" step="any"><br>
+        a3: <input type="number" id="a3" step="any">, b3: <input type="number" id="b3" step="any">, c3: <input type="number" id="c3" step="any">, d3: <input type="number" id="d3" step="any">
+      `;
+    } else if (type === "custom") {
+      inputsDiv.innerHTML = `
+        <div class="input-group">Nhập phương trình (ví dụ: 2x+3=7  hoặc  x^2-5x+6=0 hoặc sin(x)=0.5):</div>
+        <input type="text" id="customEq" style="width: 90%" placeholder="VD: 2x + 3 = 7, x^2 - 5x + 6 = 0, sin(x)=0.5">
+        <div class="input-group small">Lưu ý: hiện chỉ giải theo biến x và vẽ đồ thị f(x) = left - right trong khoảng -50..50.</div>
+      `;
+    }
+  }
+
+  // ----- Utility: find roots by sampling + bisection -----
+  function findRootsBySampling(expr, variable='x', xmin=-50, xmax=50, step=0.5, tol=1e-7, maxIter=50) {
+    // expr: compiled mathjs node or an expression string to evaluate with math.eval
+    // We'll sample values and look for sign changes, then refine with bisection
+    const f = (v) => {
+      try { return Number(math.evaluate(expr, {[variable]: v})); }
+      catch (e) { return NaN; }
+    };
+
+    const roots = [];
+    let xPrev = xmin;
+    let yPrev = f(xPrev);
+    for (let x = xmin + step; x <= xmax; x += step) {
+      const y = f(x);
+      if (!isFinite(y) || !isFinite(yPrev)) { xPrev = x; yPrev = y; continue; }
+      if (Math.sign(yPrev) === 0) {
+        // exact root at xPrev
+        roots.push(parseFloat(xPrev.toFixed(8)));
+      }
+      if (Math.sign(yPrev) !== Math.sign(y)) {
+        // bisection on [xPrev, x]
+        let a = xPrev, b = x;
+        let fa = yPrev, fb = y;
+        if (!isFinite(fa) || !isFinite(fb)) { xPrev = x; yPrev = y; continue; }
+        let iter = 0;
+        while ((b - a) / 2 > tol && iter < maxIter) {
+          const m = (a + b) / 2;
+          const fm = f(m);
+          if (!isFinite(fm)) break;
+          if (Math.sign(fm) === 0) { a = b = m; break; }
+          if (Math.sign(fa) !== Math.sign(fm)) { b = m; fb = fm; } else { a = m; fa = fm; }
+          iter++;
+        }
+        const root = (a + b) / 2;
+        // avoid duplicates (close ones)
+        if (!roots.some(r => Math.abs(r - root) < 1e-4)) roots.push(parseFloat(root.toFixed(8)));
+      }
+      xPrev = x; yPrev = y;
+    }
+    // try to include single zeros found earlier
+    return roots;
+  }
+
+  // ----- Solve main -----
+  function solve() {
+    const type = document.getElementById("equationType").value;
+    const resultDiv = document.getElementById("result");
+    const draw = document.getElementById("showGraph").checked;
+    const chartContainer = document.getElementById("chartContainer");
+    chartContainer.style.display = "none";
+    if (chart) { chart.destroy(); chart = null; }
+
+    try {
+      // ---------- TYPE 1: ax + b = 0  or ax + b = c ----------
+      if (type === "1") {
+        const a = parseFloat(document.getElementById("a").value);
+        const b = parseFloat(document.getElementById("b").value);
+        const cInput = document.getElementById("c").value;
+        const c = cInput === "" ? 0 : parseFloat(cInput);
+
+        if (isNaN(a) || isNaN(b) || isNaN(c)) {
+          resultDiv.textContent = "Vui lòng nhập a, b, c hợp lệ.";
+          return;
+        }
+
+        // equation: a*x + b = c  => f(x) = a*x + b - c = 0
+        if (Math.abs(a) < 1e-12) {
+          // a == 0
+          if (Math.abs(b - c) < 1e-12) {
+            resultDiv.textContent = `Phương trình: 0·x + ${b} = ${c}\nMọi x đều thỏa mãn ⇒ VÔ SỐ NGHIỆM.`;
+          } else {
+            resultDiv.textContent = `Phương trình: 0·x + ${b} = ${c}\nKhông tồn tại x thỏa mãn ⇒ VÔ NGHIỆM.`;
+          }
+          return;
+        }
+
+        // compute root
+        const xRoot = (c - b) / a; // from a*x + b = c => a*x = c - b
+        // detailed steps
+        let explanation = `Phương trình: ${a}x + ${b} = ${c}\n\n`;
+        explanation += `Bước 1: Chuyển hằng số sang vế phải (hoặc trái):\n  ${a}x = ${c} - ${b} = ${c - b}\n`;
+        explanation += `Bước 2: Chia cả hai vế cho ${a}:\n  x = (${c - b}) / ${a} = ${xRoot}\n\n`;
+        explanation += `Kết luận: nghiệm x = ${xRoot}`;
+
+        // show explanation
+        resultDiv.textContent = explanation;
+
+        // draw graph of f(x) = a*x + b - c and mark root
+        if (draw) {
+          chartContainer.style.display = "block";
+          const xs = [];
+          const pts = [];
+          // choose plotting window centered around root
+          const span = 10;
+          const xMin = xRoot - span;
+          const xMax = xRoot + span;
+          const n = 201;
+          for (let i = 0; i < n; i++) {
+            const xv = xMin + (xMax - xMin) * i / (n - 1);
+            xs.push(xv);
+            pts.push({x: xv, y: a * xv + b - c});
+          }
+          // create datasets: function line, x-axis, root point
+          chart = new Chart(document.getElementById("chart"), {
+            type: 'scatter',
+            data: {
+              datasets: [
+                {
+                  label: `f(x) = ${a}·x + ${b} - ${c}`,
+                  showLine: true,
+                  data: pts,
+                  tension: 0,
+                  pointRadius: 0,
+                },
+                {
+                  label: 'Trục Ox (y=0)',
+                  data: [{x: xMin, y: 0}, {x: xMax, y: 0}],
+                  showLine: true,
+                  borderDash: [6,4],
+                  pointRadius: 0,
+                },
+                {
+                  label: 'Nghiệm',
+                  data: [{x: xRoot, y: 0}],
+                  backgroundColor: 'red',
+                  borderColor: 'red',
+                  pointRadius: 6,
+                  type: 'scatter',
+                  showLine: false
+                }
+              ]
+            },
+            options: {
+              scales: {
+                x: { type: 'linear', position: 'bottom', title: {display:true, text:'x'} },
+                y: { title: {display:true, text:'f(x)'} }
+              }
+            }
+          });
+        }
+
+      // ---------- TYPE 2: system 2x2 ----------
+      } else if (type === "2") {
+        const a1 = parseFloat(document.getElementById("a1").value);
+        const b1 = parseFloat(document.getElementById("b1").value);
+        const c1 = parseFloat(document.getElementById("c1").value);
+        const a2 = parseFloat(document.getElementById("a2").value);
+        const b2 = parseFloat(document.getElementById("b2").value);
+        const c2 = parseFloat(document.getElementById("c2").value);
+        if ([a1,b1,c1,a2,b2,c2].some(v=>isNaN(v))) {
+          resultDiv.textContent = "Vui lòng nhập đầy đủ hệ số.";
+          return;
+        }
+
+        const det = a1 * b2 - a2 * b1;
+        if (Math.abs(det) < 1e-12) {
+          resultDiv.textContent = "Δ = 0 ⇒ Hệ vô nghiệm hoặc vô số nghiệm (kiểm tra thêm).";
+        } else {
+          const Dx = c1 * b2 - c2 * b1;
+          const Dy = a1 * c2 - a2 * c1;
+          const x = Dx / det;
+          const y = Dy / det;
+
+          // Explanation: Cramer + substitution steps (simple)
+          let explanation = `Hệ:\n ${a1}x + ${b1}y = ${c1}\n ${a2}x + ${b2}y = ${c2}\n\n`;
+          explanation += `Cách 1 (Cramer):\n Δ = ${a1}·${b2} - ${a2}·${b1} = ${det}\n`;
+          explanation += ` Δx = ${c1}·${b2} - ${c2}·${b1} = ${Dx}\n`;
+          explanation += ` Δy = ${a1}·${c2} - ${a2}·${c1} = ${Dy}\n`;
+          explanation += ` ⇒ x = Δx/Δ = ${x}, y = Δy/Δ = ${y}\n\n`;
+
+          // Substitution method (thực hiện từ pt1 nếu a1 != 0, ngược lại đổi chỗ)
+          explanation += `Cách 2 (Phép thế - từng bước):\n`;
+          if (Math.abs(a1) > 1e-12) {
+            explanation += ` Từ pt1: ${a1}x + ${b1}y = ${c1} ⇒ x = (${c1} - ${b1}y)/${a1}\n`;
+            explanation += ` Thế vào pt2: ${a2}·((${c1} - ${b1}y)/${a1}) + ${b2}y = ${c2}\n`;
+            // compute algebraic simplification values for demonstration
+            const num = a2 * c1;
+            const coeffY = -a2 * b1 + a1 * b2;
+            const rhs = c2 * a1 - a2 * c1;
+            explanation += ` ⇔ (${num} + (${coeffY})y) / ${a1} = ${c2}\n`;
+            explanation += ` ⇔ ${coeffY}y = ${rhs}\n`;
+            explanation += ` ⇒ y = ${rhs} / ${coeffY} = ${y}\n`;
+            explanation += ` Thế ngược tìm x = ${x}\n`;
+          } else {
+            explanation += ` a1 = 0, đổi chỗ 2 phương trình rồi áp dụng phép thế tương tự.\n`;
+          }
+
+          resultDiv.textContent = explanation;
+
+          // draw lines + intersection
+          if (draw) {
+            chartContainer.style.display = "block";
+            // produce range around intersection
+            const span = 10;
+            const xMin = x - span, xMax = x + span;
+            const n = 201;
+            const pts1 = [], pts2 = [];
+            for (let i = 0; i < n; i++) {
+              const xv = xMin + (xMax - xMin) * i / (n - 1);
+              // compute y = (c - a*x)/b, guard b==0
+              const y1 = Math.abs(b1) < 1e-12 ? NaN : (c1 - a1 * xv) / b1;
+              const y2 = Math.abs(b2) < 1e-12 ? NaN : (c2 - a2 * xv) / b2;
+              pts1.push({x: xv, y: y1});
+              pts2.push({x: xv, y: y2});
+            }
+            chart = new Chart(document.getElementById("chart"), {
+              type: 'scatter',
+              data: {
+                datasets: [
+                  { label: `${a1}x + ${b1}y = ${c1}`, data: pts1, showLine: true, pointRadius: 0 },
+                  { label: `${a2}x + ${b2}y = ${c2}`, data: pts2, showLine: true, pointRadius: 0 },
+                  { label: 'Giao điểm', data: [{x: x, y: y}], pointRadius: 6, backgroundColor: 'red' },
+                  { label: 'Trục Ox', data: [{x: xMin, y:0},{x: xMax, y:0}], showLine:true, pointRadius:0, borderDash:[6,4] }
+                ]
+              },
+              options: {
+                scales: {
+                  x: { type: 'linear', position: 'bottom', title: {display:true, text:'x'} },
+                  y: { title: {display:true, text:'y'} }
+                }
+              }
+            });
+          }
+        }
+      // ---------- TYPE 3: system 3x3 (LUSolve) ----------
+      } else if (type === "3") {
+        const A = [
+          [parseFloat(document.getElementById("a1").value), parseFloat(document.getElementById("b1").value), parseFloat(document.getElementById("c1").value)],
+          [parseFloat(document.getElementById("a2").value), parseFloat(document.getElementById("b2").value), parseFloat(document.getElementById("c2").value)],
+          [parseFloat(document.getElementById("a3").value), parseFloat(document.getElementById("b3").value), parseFloat(document.getElementById("c3").value)]
+        ];
+        const B = [
+          parseFloat(document.getElementById("d1").value),
+          parseFloat(document.getElementById("d2").value),
+          parseFloat(document.getElementById("d3").value)
+        ];
+        if (A.flat().some(v => isNaN(v)) || B.some(v => isNaN(v))) {
+          resultDiv.textContent = "Vui lòng nhập đầy đủ hệ số.";
+          return;
+        }
+        try {
+          const sol = math.lusolve(A, B);
+          // format
+          const x = sol[0][0], y = sol[1][0], z = sol[2][0];
+          let explanation = `Nghiệm hệ 3 ẩn (tính bằng LUSolve - ma trận):\n x = ${x}\n y = ${y}\n z = ${z}\n\n(Giải bằng phương pháp giải hệ tuyến tính ma trận).`;
+          resultDiv.textContent = explanation;
+        } catch (err) {
+          resultDiv.textContent = "Lỗi khi giải hệ 3 ẩn: " + err.message;
+        }
+
+      // ---------- CUSTOM: general equation input ----------
+      } else if (type === "custom") {
+        const input = document.getElementById("customEq").value.trim();
+        if (!input) { resultDiv.textContent = "Vui lòng nhập phương trình."; return; }
+
+        // must contain '='
+        const parts = input.split('=');
+        if (parts.length !== 2) {
+          resultDiv.textContent = "Bạn phải nhập phương trình dưới dạng: left = right";
+          return;
+        }
+        // build f(x) = left - right
+        const leftStr = parts[0].trim();
+        const rightStr = parts[1].trim();
+        const fStr = `(${leftStr}) - (${rightStr})`;
+
+        // show transformed
+        let explanation = `Phương trình: ${input}\n⇔ ${leftStr} - (${rightStr}) = 0\n⇔ f(x) = ${fStr}\n\n`;
+
+        // Try algebraic solve first
+        let solutionsText = '';
+        try {
+          // math.solve may not always solve; attempt
+          let sols = null;
+          try { sols = math.solve(math.parse(fStr), 'x'); }
+          catch(e) { sols = null; }
+
+          if (sols && sols.length > 0) {
+            explanation += `Giải bằng math.solve (các nghiệm):\n ${JSON.stringify(sols)}\n`;
+            solutionsText = JSON.stringify(sols);
+          } else {
+            // numeric approach: sampling + bisection in [-50,50]
+            const roots = findRootsBySampling(fStr, 'x', -50, 50, 0.25, 1e-8, 60);
+            if (roots.length === 0) {
+              explanation += `Không tìm thấy nghiệm thực trong khoảng [-50,50] bằng phương pháp số (sampling+bisection).\n`;
+              solutionsText = "Không tìm thấy nghiệm thực (hoặc là nghiệm phức).";
+            } else {
+              explanation += `Tìm nghiệm bằng phương pháp số (sampling + bisection):\n Nghiệm thực x ≈ ${roots.join(', ')}\n`;
+              solutionsText = roots.join(', ');
+            }
+          }
+        } catch (err) {
+          explanation += `Không thể giải bằng phương pháp đại số tự động: ${err.message}\n thử phương pháp số.\n`;
+          const roots = findRootsBySampling(fStr, 'x', -50, 50, 0.25, 1e-8, 60);
+          if (roots.length === 0) {
+            explanation += `Không tìm thấy nghiệm thực trong [-50,50].`;
+            solutionsText = "Không tìm thấy nghiệm thực (hoặc nghiệm phức).";
+          } else {
+            explanation += `Tìm nghiệm số: ${roots.join(', ')}\n`;
+            solutionsText = roots.join(', ');
+          }
+        }
+
+        resultDiv.textContent = explanation;
+
+        // Draw f(x) and mark roots when requested
+        if (draw) {
+          chartContainer.style.display = "block";
+          // sample range and points
+          const xmin = -20, xmax = 20;
+          const n = 801;
+          const pts = [];
+          for (let i = 0; i < n; i++) {
+            const xv = xmin + (xmax - xmin) * i / (n - 1);
+            let yv;
+            try { yv = math.evaluate(fStr, {x: xv}); }
+            catch (e) { yv = NaN; }
+            pts.push({x: xv, y: yv});
+          }
+
+          // find numeric roots again for plotting
+          const roots = findRootsBySampling(fStr, 'x', xmin, xmax, 0.1, 1e-7, 80);
+
+          const datasets = [
+            { label: `f(x) = ${fStr}`, data: pts, showLine: true, pointRadius: 0, tension: 0 },
+            { label: 'Trục Ox (y=0)', data: [{x: xmin, y:0},{x: xmax, y:0}], showLine: true, pointRadius: 0, borderDash: [6,4] }
+          ];
+          if (roots.length > 0) {
+            datasets.push({
+              label: 'Nghiệm (x)',
+              data: roots.map(r => ({x: r, y: 0})),
+              pointRadius: 6,
+              backgroundColor: 'red',
+              showLine: false,
+              type: 'scatter'
+            });
+          }
+          chart = new Chart(document.getElementById("chart"), {
+            type: 'scatter',
+            data: { datasets },
+            options: {
+              scales: {
+                x: { type: 'linear', position: 'bottom', title: {display:true, text:'x'} },
+                y: { title: {display:true, text:'f(x)'} }
+              },
+              plugins: { legend: { position: 'top' } }
+            }
+          });
+        }
+      } // end custom
+
+    } catch (err) {
+      resultDiv.textContent = "Lỗi khi giải phương trình: " + err.message;
+    }
+  }
+
+  // initial
+  showInputs();
+</script>
+
+</body>
+</html>
